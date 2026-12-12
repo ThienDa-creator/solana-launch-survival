@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Solana Launch Survival — Long Tail Analytics</title>
+<meta name="description" content="Follow every new Solana token from launch: how many still have real liquidity after 7 and 30 days, by launchpad, plus sector rotation, biggest movers and new pools. Built for the Long Tail hackathon (CoinGecko API × Superteam, Solana).">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="logo">◉</div>
+    <div>
+      <h1>Solana Launch Survival</h1>
+      <p class="pitch">Which new Solana tokens actually survive? Launchpad survival, sector rotation &amp; movers — powered by CoinGecko.</p>
+    </div>
+  </div>
+  <div class="top-actions">
+    <span id="dataBadge" class="badge loading">Connecting to CoinGecko…</span>
+    <button id="refreshBtn" type="button">↻ Refresh</button>
+  </div>
+</header>
+
+<main>
+  <section class="notice" id="sampleNotice" hidden>
+    <strong>Sample data shown.</strong> CoinGecko API is unavailable or rate-limited right now, so this page is showing clearly-labelled sample data instead of live numbers. No sample figure is presented as live. Refresh to retry the live API.
+  </section>
+
+  <section class="search-row">
+    <input id="searchInput" type="search" placeholder="Search token by name, symbol, or Solana address (e.g. So11111111111111111111111111111111111111112)" aria-label="Search token">
+    <button id="searchBtn" type="button">Search</button>
+    <span class="hint">Live lookup: CoinGecko Onchain — <code>/onchain/networks/solana/tokens/{address}</code></span>
+  </section>
+  <section id="searchResult" class="card" hidden></section>
+
+  <section class="kpis" id="kpis">
+    <div class="kpi"><span class="kpi-label">Tokens tracked (live)</span><strong id="kpiTokens">—</strong></div>
+    <div class="kpi"><span class="kpi-label">Median 24h change</span><strong id="kpiMedian">—</strong></div>
+    <div class="kpi"><span class="kpi-label">24h volume (tracked)</span><strong id="kpiVolume">—</strong></div>
+    <div class="kpi"><span class="kpi-label">New pools alive*</span><strong id="kpiAlive">—</strong></div>
+  </section>
+  <p class="footnote">* “Alive” = pool liquidity ≥ $5,000 and at least 1 trade in the last 24h. See methodology below.</p>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>🚀 Launch survival by launchpad / DEX</h2>
+      <p class="card-sub">Grouped by DEX from live CoinGecko Onchain pools on Solana. 7-day and 30-day survival = share of pools created at least 7 / 30 days ago that are still “alive” (liquidity ≥ $5,000 and 24h trades &gt; 0). Small cohorts are shown with their <em>n</em> so you can judge them.</p>
+      <div class="table-wrap">
+        <table id="survivalTable">
+          <thead><tr><th>Launchpad / DEX</th><th>Pools</th><th>Median liq.</th><th>Alive now</th><th>7-day survival</th><th>30-day survival</th></tr></thead>
+          <tbody><tr><td colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <p class="footnote">Source: CoinGecko Onchain <code>/onchain/networks/solana/new_pools</code> + <code>trending_pools</code>. Pools are de-duplicated by address.</p>
+    </div>
+
+    <div class="card">
+      <h2>🔄 Sector rotation — Solana</h2>
+      <p class="card-sub">Average 24h price change and 24h volume share by sector, from live CoinGecko market data for Solana-ecosystem tokens.</p>
+      <div id="sectorChart" class="sector-chart">Loading…</div>
+      <p class="footnote">Sectors are assigned from a public token→sector map in <code>app.js</code> (DeFi, Meme, AI, DePIN, Gaming, Payments, Infrastructure). Tokens without a sector are grouped as “Other”.</p>
+    </div>
+  </section>
+
+  <section class="grid-2">
+    <div class="card">
+      <h2>📈 Biggest movers (24h)</h2>
+      <p class="card-sub">Top Solana-ecosystem tokens by 24h price change, live from CoinGecko Markets.</p>
+      <div class="table-wrap">
+        <table id="moversTable">
+          <thead><tr><th>Token</th><th>Price</th><th>24h</th><th>24h volume</th><th>Market cap</th></tr></thead>
+          <tbody><tr><td colspan="5">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>🆕 Notable new pools</h2>
+      <p class="card-sub">Newest Solana pools from CoinGecko Onchain, with liquidity, 24h volume and 24h price change.</p>
+      <div class="table-wrap">
+        <table id="poolsTable">
+          <thead><tr><th>Pool</th><th>DEX</th><th>Created</th><th>Liquidity</th><th>24h vol.</th><th>24h</th></tr></thead>
+          <tbody><tr><td colspan="6">Loading…</td></tr></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>📋 Solana tokens — live list</h2>
+    <p class="card-sub">CoinGecko Markets, Solana ecosystem, sorted by market cap. Click a row to search it onchain.</p>
+    <div class="table-wrap">
+      <table id="tokensTable">
+        <thead><tr><th>#</th><th>Token</th><th>Price</th><th>24h</th><th>7d</th><th>24h volume</th><th>Market cap</th></tr></thead>
+        <tbody><tr><td colspan="7">Loading…</td></tr></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="card methodology">
+    <h2>Methodology &amp; data sources</h2>
+    <ul>
+      <li><strong>CoinGecko API (core data source):</strong> <code>/coins/markets?category=solana-ecosystem</code> for prices/volume/market cap; <code>/onchain/networks/solana/new_pools</code> and <code>trending_pools</code> for pool age, liquidity, volume and DEX; <code>/onchain/networks/solana/tokens/{address}</code> for address search. No API key is required for the public endpoints used here; a free Analyst key (obtained 12 Dec 2026 and tested working against the Pro API) can be set in <code>config.js</code> as <code>COINGECKO_API_KEY</code> to raise rate limits — it is never committed.</li>
+      <li><strong>Solana use:</strong> all data is for the Solana network (<code>solana</code> network id in CoinGecko Onchain), pools/tokens are Solana addresses, and the dashboard is Solana-only. Wallet connection is optional and not required to view anything.</li>
+      <li><strong>Survival definition:</strong> a pool is “alive” when liquidity ≥ $5,000 and it had at least 1 trade in the last 24h. 7-day survival = alive ÷ pools created ≥ 7 days ago; 30-day = alive ÷ pools created ≥ 30 days ago. Cohorts come only from the pools CoinGecko returns live, so small <em>n</em> is shown explicitly.</li>
+      <li><strong>Fallback:</strong> if the CoinGecko API rate-limits or fails, the page shows sample data and says so in a banner — sample figures are never presented as live.</li>
+    </ul>
+    <p class="footnote">Built 12–15 Dec 2026 for the Long Tail hackathon (CoinGecko API × Superteam, Solana) — Analytics, Data &amp; Media track. Team: @VoVan75698 on X. This is an analytics tool, not investment advice.</p>
+  </section>
+</main>
+
+<footer>
+  <span>Solana Launch Survival — Long Tail hackathon · Analytics track</span>
+  <span id="updatedAt">Last updated: —</span>
+  <span>Data: CoinGecko API · Network: Solana</span>
+</footer>
+
+<script src="config.js"></script>
+<script src="config.local.js"></script><!-- optional, gitignored: user-entered key. 404 is fine if absent. -->
+<script src="sample-data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
