@@ -182,15 +182,27 @@
 
   function load() {
     setBadge(false); $("dataBadge").textContent = "Connecting to CoinGecko…"; $("dataBadge").className = "badge loading";
-    Promise.all([
+    // allSettled, not all: the onchain endpoints need an API key (401
+    // without one) while /coins/markets works on the public API. One
+    // failing panel must not knock the whole page back to sample data.
+    Promise.allSettled([
       fetchJSON("/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=50&page=1&price_change_percentage=24h%2C7d"),
       fetchJSON("/onchain/networks/solana/new_pools?page=1"),
       fetchJSON("/onchain/networks/solana/trending_pools?page=1")
     ]).then(function (res) {
-      renderAll({ markets: res[0], pools: (res[1].data || []), trending: (res[2].data || []) }, true);
-    }).catch(function (e) {
-      console.warn("CoinGecko API failed, using labelled sample data:", e);
-      renderAll({ markets: window.SAMPLE_DATA.markets, pools: window.SAMPLE_DATA.pools, trending: [] }, false);
+      var markets = res[0].status === "fulfilled" ? res[0].value : null;
+      var pools = res[1].status === "fulfilled" ? (res[1].value.data || []) : [];
+      var trending = res[2].status === "fulfilled" ? (res[2].value.data || []) : [];
+      if (markets && markets.length) {
+        renderAll({ markets: markets, pools: pools, trending: trending }, true);
+        if (!pools.length && !trending.length) {
+          var tb = document.querySelector("#poolsTable tbody");
+          if (tb) tb.innerHTML = "<tr><td colspan='6'>Live pool data needs a CoinGecko API key (onchain endpoint) — market data above is live.</td></tr>";
+        }
+      } else {
+        console.warn("CoinGecko markets API failed, using labelled sample data:", res[0].reason);
+        renderAll({ markets: window.SAMPLE_DATA.markets, pools: window.SAMPLE_DATA.pools, trending: [] }, false);
+      }
     });
   }
 
