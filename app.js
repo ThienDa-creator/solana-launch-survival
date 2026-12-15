@@ -40,6 +40,25 @@
     return Math.floor(d / 60000) + "m ago";
   };
 
+  // Onchain pool data: with an Analyst/Pro key this uses CoinGecko
+  // Onchain; without a key it uses the GeckoTerminal public API
+  // (CoinGecko's onchain data service, same response schema), because
+  // CoinGecko's /onchain endpoints return 401 without a key. That keeps
+  // the launch-survival panel live for every visitor, key or no key.
+  function fetchOnchain(gtPath, cgPath) {
+    if (API_KEY) return fetchJSON(cgPath || ("/onchain" + gtPath));
+    var ctrl = new AbortController();
+    var t = setTimeout(function () { ctrl.abort(); }, 15000);
+    return fetch("https://api.geckoterminal.com/api/v2" + gtPath, {
+      headers: { "Accept": "application/json;version=20230302" },
+      signal: ctrl.signal
+    }).then(function (r) {
+      clearTimeout(t);
+      if (!r.ok) throw new Error("GeckoTerminal HTTP " + r.status);
+      return r.json();
+    }).catch(function (e) { clearTimeout(t); throw e; });
+  }
+
   function fetchJSON(path) {
     var headers = { "Accept": "application/json" };
     if (API_KEY) headers["x-cg-pro-api-key"] = API_KEY;
@@ -182,13 +201,13 @@
 
   function load() {
     setBadge(false); $("dataBadge").textContent = "Connecting to CoinGecko…"; $("dataBadge").className = "badge loading";
-    // allSettled, not all: the onchain endpoints need an API key (401
-    // without one) while /coins/markets works on the public API. One
-    // failing panel must not knock the whole page back to sample data.
+    // allSettled, not all: markets and onchain pools come from different
+    // endpoints, and one failing panel must not knock the whole page
+    // back to sample data.
     Promise.allSettled([
       fetchJSON("/coins/markets?vs_currency=usd&category=solana-ecosystem&order=market_cap_desc&per_page=50&page=1&price_change_percentage=24h%2C7d"),
-      fetchJSON("/onchain/networks/solana/new_pools?page=1"),
-      fetchJSON("/onchain/networks/solana/trending_pools?page=1")
+      fetchOnchain("/networks/solana/new_pools?page=1"),
+      fetchOnchain("/networks/solana/trending_pools?page=1")
     ]).then(function (res) {
       var markets = res[0].status === "fulfilled" ? res[0].value : null;
       var pools = res[1].status === "fulfilled" ? (res[1].value.data || []) : [];
@@ -197,7 +216,7 @@
         renderAll({ markets: markets, pools: pools, trending: trending }, true);
         if (!pools.length && !trending.length) {
           var tb = document.querySelector("#poolsTable tbody");
-          if (tb) tb.innerHTML = "<tr><td colspan='6'>Live pool data needs a CoinGecko API key (onchain endpoint) — market data above is live.</td></tr>";
+          if (tb) tb.innerHTML = "<tr><td colspan='6'>Live pool data is unavailable right now — market data above is live.</td></tr>";
         }
       } else {
         console.warn("CoinGecko markets API failed, using labelled sample data:", res[0].reason);
@@ -213,10 +232,13 @@
     box.hidden = false;
     box.innerHTML = "<h2>Search result</h2><p>Looking up <code>" + esc(q) + "</code> on Solana via CoinGecko Onchain…</p>";
     var isAddr = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/.test(q);
-    var path = isAddr
+    var gtPath = isAddr
+      ? "/networks/solana/tokens/" + encodeURIComponent(q)
+      : "/search/pools?query=" + encodeURIComponent(q) + "&network=solana";
+    var cgPath = isAddr
       ? "/onchain/networks/solana/tokens/" + encodeURIComponent(q)
       : "/onchain/search?query=" + encodeURIComponent(q);
-    fetchJSON(path).then(function (res) {
+    fetchOnchain(gtPath, cgPath).then(function (res) {
       var t = res.data && res.data.attributes ? res.data.attributes : null;
       if (t) {
         box.innerHTML = "<h2>" + esc(t.name || q) + " <span style='color:var(--muted)'>" + esc(t.symbol || "") + "</span></h2><p>Price: <strong>" + esc(t.price_usd || "—") + " USD</strong> · 24h: " + fmtPct(t.price_change_percentage && t.price_change_percentage.h24) + " · FDV: " + fmtUSD(t.fdv_usd) + " · Market cap: " + fmtUSD(t.market_cap_usd) + "</p><p class='footnote'>Address: <code>" + esc(q) + "</code> · Source: CoinGecko Onchain (live)</p>";
